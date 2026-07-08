@@ -121,6 +121,93 @@
     (helix.static.flip_selections)
     (helix.static.collapse_selection)))
 
+;; ─── auto close tags ─────────────────────────────────────────────────────────
+
+(define html-void-elements
+  (list "area" "base" "br" "col" "embed" "hr" "img" "input"
+        "link" "meta" "param" "source" "track" "wbr"))
+
+(define html-like-languages
+  (list "html" "jsx" "tsx" "svelte" "vue" "xml" "handlebars" "html.handlebars"))
+
+(define (html-like-language? lang)
+  (and lang (member lang html-like-languages)))
+
+;; Extract the first whitespace-delimited word from a string.
+(define (first-word str)
+  (let loop ([i 0])
+    (cond
+      [(>= i (string-length str)) str]
+      [(char-whitespace? (string-ref str i)) (substring str 0 i)]
+      [else (loop (+ i 1))])))
+
+;; Skip leading whitespace; return index of first non-whitespace char.
+(define (skip-ws str)
+  (let loop ([i 0])
+    (cond
+      [(>= i (string-length str)) i]
+      [(char-whitespace? (string-ref str i)) (loop (+ i 1))]
+      [else i])))
+
+;; Scan backwards from pos-before-gt (the char just before '>') to find '<'.
+;; Returns the tag name string if this looks like an auto-closeable opening tag,
+;; or #f for closing tags, self-closing tags, comments, and void elements.
+(define (scan-for-tag-name rope pos-before-gt)
+  (let loop ([i pos-before-gt] [fuel 500])
+    (cond
+      [(or (< i 0) (= fuel 0)) #f]
+      [else
+       (define ch (rope-char-ref rope i))
+       (cond
+         [(not ch) #f]
+         ;; Hit another '>' before finding '<' — not inside a tag
+         [(char=? ch #\>) #f]
+         [(char=? ch #\<)
+          (define content-start (+ i 1))
+          (define content-len (- pos-before-gt content-start))
+          (when (> content-len 0)
+            (define raw (rope->string (rope->slice rope content-start pos-before-gt)))
+            (define ws-skip (skip-ws raw))
+            (define content (substring raw ws-skip (string-length raw)))
+            (cond
+              ;; Closing, comment, or processing instruction
+              [(= (string-length content) 0) #f]
+              [(char=? (string-ref content 0) #\/) #f]
+              [(char=? (string-ref content 0) #\!) #f]
+              [(char=? (string-ref content 0) #\?) #f]
+              [else
+               ;; Self-closing: last non-whitespace char is '/'
+               (define last-idx (- (string-length content) 1))
+               (if (char=? (string-ref content last-idx) #\/)
+                   #f
+                   (let ([name (string-downcase (first-word content))])
+                     (if (member name html-void-elements)
+                         #f
+                         name)))]))]
+         [else (loop (- i 1) (- fuel 1))])])))
+
+;; Hook callback: fires after every inserted char in insert mode.
+(define (on-insert-char char)
+  (when (char=? char #\>)
+    (define lang (editor-document->language (current-doc-id)))
+    (when (html-like-language? lang)
+      (define rope (current-doc-rope))
+      (when rope
+        (define pos (cursor-position))
+        (define tag-name (scan-for-tag-name rope (- pos 2)))
+        (when tag-name
+          (define close-tag (string-append "</" tag-name ">"))
+          (insert_string close-tag)
+          ;; Leave cursor between the open and close tags
+          (define after-pos (cursor-position))
+          (define target (- after-pos (string-length close-tag)))
+          (set-current-selection-object!
+            (range->selection (range target target))))))))
+
+;; Call once at startup (or on require) to activate auto-close.
+(define (enable-html-auto-close!)
+  (register-hook 'post-insert-char on-insert-char))
+
 ;; ─── provide ──────────────────────────────────────────────────────────────────
 
 (provide
@@ -131,4 +218,5 @@
   vim-change-inner-tag
   vim-change-around-tag
   yank-inner-tag
-  yank-around-tag)
+  yank-around-tag
+  enable-html-auto-close!)
