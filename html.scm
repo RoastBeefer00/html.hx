@@ -128,7 +128,8 @@
         "link" "meta" "param" "source" "track" "wbr"))
 
 (define html-like-languages
-  (list "html" "jsx" "tsx" "svelte" "vue" "xml" "handlebars" "html.handlebars"))
+  (list "html" "jsx" "tsx" "svelte" "vue" "xml" "handlebars" "html.handlebars"
+        "rstml")) ; rstml = Leptos view! macros injected into rust
 
 (define (html-like-language? lang)
   (and lang (member lang html-like-languages)))
@@ -189,11 +190,17 @@
 ;; Hook callback: fires after every inserted char in insert mode.
 (define (on-insert-char char)
   (when (char=? char #\>)
-    (define lang (editor-document->language (current-doc-id)))
-    (when (html-like-language? lang)
-      (define rope (current-doc-rope))
-      (when rope
-        (define pos (cursor-position))
+    (define doc-id (current-doc-id))
+    (define rope (current-doc-rope))
+    (when rope
+      (define pos (cursor-position))
+      ;; Use the language of the injection *layer* at the cursor, not the
+      ;; primary doc language — so it fires for rstml inside a .rs view! macro
+      ;; (where the primary language is "rust"), as well as .html/.jsx/etc.
+      (define cb (rope-char->byte rope (max 0 (- pos 1))))
+      (define layer-tree (document->tree-byte-range doc-id cb cb))
+      (define lang (and layer-tree (tstree->language layer-tree)))
+      (when (html-like-language? lang)
         (define tag-name (scan-for-tag-name rope (- pos 2)))
         (when tag-name
           (define close-tag (string-append "</" tag-name ">"))
