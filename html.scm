@@ -200,26 +200,30 @@
          [(char=? ch #\>) #f]
          [(char=? ch #\<)
           (define content-start (+ i 1))
-          (define content-len (- pos-before-gt content-start))
-          (when (> content-len 0)
-            (define raw (rope->string (rope->slice rope content-start pos-before-gt)))
-            (define ws-skip (skip-ws raw))
-            (define content (substring raw ws-skip (string-length raw)))
-            (cond
-              ;; Closing, comment, or processing instruction
-              [(= (string-length content) 0) #f]
-              [(char=? (string-ref content 0) #\/) #f]
-              [(char=? (string-ref content 0) #\!) #f]
-              [(char=? (string-ref content 0) #\?) #f]
-              [else
-               ;; Self-closing: last non-whitespace char is '/'
-               (define last-idx (- (string-length content) 1))
-               (if (char=? (string-ref content last-idx) #\/)
-                   #f
-                   (let ([name (string-downcase (first-word content))])
-                     (if (member name html-void-elements)
-                         #f
-                         name)))]))]
+          ;; pos-before-gt is the LAST tag-name char, so the content runs up to
+          ;; and including it — slice's exclusive end is pos-before-gt + 1.
+          (define content-end (+ pos-before-gt 1))
+          (define content-len (- content-end content-start))
+          (if (<= content-len 0)
+              #f
+              (let* ([raw     (rope->string (rope->slice rope content-start content-end))]
+                     [ws-skip (skip-ws raw)]
+                     [content (substring raw ws-skip (string-length raw))])
+                (cond
+                  ;; Closing, comment, or processing instruction
+                  [(= (string-length content) 0) #f]
+                  [(char=? (string-ref content 0) #\/) #f]
+                  [(char=? (string-ref content 0) #\!) #f]
+                  [(char=? (string-ref content 0) #\?) #f]
+                  [else
+                   ;; Self-closing: last non-whitespace char is '/'
+                   (define last-idx (- (string-length content) 1))
+                   (if (char=? (string-ref content last-idx) #\/)
+                       #f
+                       (let ([name (string-downcase (first-word content))])
+                         (if (member name html-void-elements)
+                             #f
+                             name)))])))]
          [else (loop (- i 1) (- fuel 1))])])))
 
 ;; Hook callback: fires after every inserted char in insert mode.
