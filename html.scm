@@ -128,11 +128,46 @@
         "link" "meta" "param" "source" "track" "wbr"))
 
 (define html-like-languages
-  (list "html" "jsx" "tsx" "svelte" "vue" "xml" "handlebars" "html.handlebars"
-        "rstml")) ; rstml = Leptos view! macros injected into rust
+  (list "html" "jsx" "tsx" "svelte" "vue" "xml" "handlebars" "html.handlebars"))
 
 (define (html-like-language? lang)
   (and lang (member lang html-like-languages)))
+
+;; rstml markup lives inside these rust macros (Leptos view!/html_view!, Dioxus rsx!).
+(define rstml-macros (list "view" "html_view" "rsx"))
+
+;; Text of a tree-sitter node.
+(define (tsnode->string rope node)
+  (rope->string
+    (rope->slice rope
+      (rope-byte->char rope (tsnode-start-byte node))
+      (rope-byte->char rope (tsnode-end-byte node)))))
+
+;; Name of a macro_invocation node (its first identifier child), or #f.
+(define (macro-invocation-name rope node)
+  (let loop ([cs (tsnode-named-children node)])
+    (cond
+      [(null? cs) #f]
+      [(equal? (tsnode-kind (car cs)) "identifier") (tsnode->string rope (car cs))]
+      [else (loop (cdr cs))])))
+
+;; Is the char position inside a view!/html_view!/rsx! macro? Walks the primary
+;; tree (always parsed, unlike the injection layer during insert), so it's
+;; reliable while typing.
+(define (in-rstml-macro? doc-id rope pos)
+  (define tree (document->tree doc-id))
+  (and tree
+       (let* ([cb   (rope-char->byte rope pos)]
+              [root (tstree->root tree)]
+              [leaf (tsnode-named-descendant-byte-range root cb cb)])
+         (let loop ([n leaf])
+           (cond
+             [(not n) #f]
+             [(and (equal? (tsnode-kind n) "macro_invocation")
+                   (let ([name (macro-invocation-name rope n)])
+                     (and name (member name rstml-macros))))
+              #t]
+             [else (loop (tsnode-parent n))])))))
 
 ;; Extract the first whitespace-delimited word from a string.
 (define (first-word str)
@@ -194,13 +229,11 @@
     (define rope (current-doc-rope))
     (when rope
       (define pos (cursor-position))
-      ;; Use the language of the injection *layer* at the cursor, not the
-      ;; primary doc language — so it fires for rstml inside a .rs view! macro
-      ;; (where the primary language is "rust"), as well as .html/.jsx/etc.
-      (define cb (rope-char->byte rope (max 0 (- pos 1))))
-      (define layer-tree (document->tree-byte-range doc-id cb cb))
-      (define lang (and layer-tree (tstree->language layer-tree)))
-      (when (html-like-language? lang)
+      ;; Fire in html-family files, or inside a rust view!/rsx!/html_view! macro
+      ;; (detected via the primary tree, which is reliable while typing).
+      (define lang (editor-document->language doc-id))
+      (when (or (html-like-language? lang)
+                (in-rstml-macro? doc-id rope (max 0 (- pos 1))))
         (define tag-name (scan-for-tag-name rope (- pos 2)))
         (when tag-name
           (define close-tag (string-append "</" tag-name ">"))
