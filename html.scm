@@ -66,8 +66,8 @@
 
 (define (apply-range! pair)
   (when pair
-    (set-current-selection-object!
-      (range->selection (range (car pair) (cdr pair))))))
+    (helix.static.set-current-selection-object!
+      (helix.static.range->selection (helix.static.range (car pair) (cdr pair))))))
 
 ;; ─── text objects ─────────────────────────────────────────────────────────────
 
@@ -237,12 +237,12 @@
         (define tag-name (scan-for-tag-name rope (- pos 2)))
         (when tag-name
           (define close-tag (string-append "</" tag-name ">"))
-          (insert_string close-tag)
+          (helix.static.insert_string close-tag)
           ;; Leave cursor between the open and close tags
           (define after-pos (cursor-position))
           (define target (- after-pos (string-length close-tag)))
-          (set-current-selection-object!
-            (range->selection (range target target))))))))
+          (helix.static.set-current-selection-object!
+            (helix.static.range->selection (helix.static.range target target))))))))
 
 ;; Call once at startup (or on require) to activate auto-close.
 (define (enable-html-auto-close!)
