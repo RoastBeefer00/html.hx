@@ -72,42 +72,56 @@
 ;; ─── text objects ─────────────────────────────────────────────────────────────
 
 ;; vit — select content between open and close tags
+;;@doc
+;; Select the content between an HTML/XML tag's open and close tags (vit).
 (define (select-inner-tag)
   (define r (inner-tag-range))
   (apply-range! r)
   r)
 
 ;; vat — select the full element including its tags
+;;@doc
+;; Select a full HTML/XML element, including its tags (vat).
 (define (select-around-tag)
   (define r (around-tag-range))
   (apply-range! r)
   r)
 
 ;; dit
+;;@doc
+;; Delete the content of an HTML/XML tag (dit).
 (define (vim-delete-inner-tag)
   (when (select-inner-tag)
     (helix.clipboard-yank)
     (helix.static.delete_selection)))
 
 ;; dat
+;;@doc
+;; Delete a full HTML/XML element, including its tags (dat).
 (define (vim-delete-around-tag)
   (when (select-around-tag)
     (helix.clipboard-yank)
     (helix.static.delete_selection)))
 
 ;; cit
+;;@doc
+;; Change the content of an HTML/XML tag (cit).
 (define (vim-change-inner-tag)
   (when (select-inner-tag)
     (helix.clipboard-yank)
     (helix.static.change_selection)))
 
 ;; cat
+;;@doc
+;; Change a full HTML/XML element, including its tags (cat).
 (define (vim-change-around-tag)
   (when (select-around-tag)
     (helix.clipboard-yank)
     (helix.static.change_selection)))
 
 ;; yit
+;;@doc
+;; Yank the content of an HTML/XML tag (yit).
 (define (yank-inner-tag)
   (when (select-inner-tag)
     (helix.static.yank_main_selection_to_clipboard)
@@ -115,6 +129,8 @@
     (helix.static.collapse_selection)))
 
 ;; yat
+;;@doc
+;; Yank a full HTML/XML element, including its tags (yat).
 (define (yank-around-tag)
   (when (select-around-tag)
     (helix.static.yank_main_selection_to_clipboard)
@@ -249,6 +265,8 @@
             (helix.static.range->selection (helix.static.range target target))))))))
 
 ;; Call once at startup (or on require) to activate auto-close.
+;;@doc
+;; Register the hook that auto-inserts a matching closing tag after typing '>' (called once from init.scm).
 (define (enable-html-auto-close!)
   (register-hook 'post-insert-char on-insert-char))
 
